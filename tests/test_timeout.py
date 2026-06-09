@@ -1,5 +1,5 @@
 import pytest
-import requests
+import httpx
 from serpapi import Client
 
 def test_client_timeout_setting():
@@ -13,11 +13,8 @@ def test_request_timeout_override(monkeypatch):
     
     def mock_request(method, url, params, headers, timeout, **kwargs):
         assert timeout == 5
-        # Return a mock response object
-        mock_response = requests.Response()
-        mock_response.status_code = 200
-        mock_response._content = b'{"search_metadata": {"id": "123"}}'
-        return mock_response
+        request = httpx.Request(method, url, params=params, headers=headers)
+        return httpx.Response(200, json={"search_metadata": {"id": "123"}}, request=request)
 
     monkeypatch.setattr(client.session, "request", mock_request)
     
@@ -29,10 +26,8 @@ def test_request_default_timeout(monkeypatch):
     
     def mock_request(method, url, params, headers, timeout, **kwargs):
         assert timeout == 10
-        mock_response = requests.Response()
-        mock_response.status_code = 200
-        mock_response._content = b'{"search_metadata": {"id": "123"}}'
-        return mock_response
+        request = httpx.Request(method, url, params=params, headers=headers)
+        return httpx.Response(200, json={"search_metadata": {"id": "123"}}, request=request)
 
     monkeypatch.setattr(client.session, "request", mock_request)
     

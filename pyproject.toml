@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "SerpApi", email = "support@serpapi.com" }]
 requires-python = ">=3.6"
-dependencies = ["requests"]
+dependencies = ["httpx"]
 keywords = [
   "scrape", "serp", "api", "serpapi", "scraping", "json", "search",
   "localized", "rank", "google", "bing", "baidu", "yandex", "yahoo",
