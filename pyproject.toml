@@ -37,6 +37,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+async = ["aiohttp"]
 color = ["pygments"]
 test = ["pytest"]
 

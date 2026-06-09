@@ -23,20 +23,39 @@ class HTTPError(requests.exceptions.HTTPError, SerpApiError):
     """HTTP Error."""
 
     def __init__(self, original_exception):
-        if (isinstance(original_exception, requests.exceptions.HTTPError)):
-            http_error_exception: requests.exceptions.HTTPError = original_exception
+        self.original_exception = original_exception
+        self.response = getattr(original_exception, "response", None)
+        self.request = getattr(original_exception, "request", None)
+        self.status_code = self._status_code(self.response)
+        self.error = self._extract_error(self.response)
 
-            self.status_code = http_error_exception.response.status_code
-            try:
-                self.error = http_error_exception.response.json().get("error", None)
-            except requests.exceptions.JSONDecodeError:
-                self.error = None
-        else:
-            self.status_code = -1
-            self.error = None
-                
-        super().__init__(*original_exception.args, response=getattr(original_exception, 'response', None), request=getattr(original_exception, 'request', None))
+        super().__init__(
+            *getattr(original_exception, "args", ()),
+            response=self.response,
+            request=self.request,
+        )
 
+    @staticmethod
+    def _status_code(response):
+        if response is None:
+            return -1
+
+        return getattr(response, "status_code", getattr(response, "status", -1))
+
+    @staticmethod
+    def _extract_error(response):
+        if response is None:
+            return None
+
+        try:
+            body = response.json()
+        except ValueError:
+            return None
+
+        if isinstance(body, dict):
+            return body.get("error")
+
+        return None
 
 
 class HTTPConnectionError(HTTPError, requests.exceptions.ConnectionError, SerpApiError):
@@ -48,4 +67,7 @@ class HTTPConnectionError(HTTPError, requests.exceptions.ConnectionError, SerpAp
 class TimeoutError(requests.exceptions.Timeout, SerpApiError):
     """Timeout Error."""
 
-    pass
+    def __init__(self, original_exception):
+        self.original_exception = original_exception
+
+        super().__init__(*getattr(original_exception, "args", ()))
