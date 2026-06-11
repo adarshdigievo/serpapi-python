@@ -1,25 +1,12 @@
 import json
 
-from pprint import pformat
 from collections import UserDict
 
 from .textui import prettify_json
-from .exceptions import HTTPError
 
 
-class SerpResults(UserDict):
-    """A dictionary-like object that represents the results of a SerpApi request.
-
-    .. code-block:: python
-
-        >>> search = serpapi.search(q="Coffee", location="Austin, Texas, United States")
-
-        >>> print(search["search_metadata"].keys())
-        dict_keys(['id', 'status', 'json_endpoint', 'created_at', 'processed_at', 'google_url', 'raw_html_file', 'total_time_taken'])
-
-    An instance of this class is returned if the response is a valid JSON object.
-    It can be used like a dictionary, but also has some additional methods.
-    """
+class BaseSerpResults(UserDict):
+    """Common dictionary behavior for sync and async SerpApi results."""
 
     def __init__(self, data, *, client):
         super().__init__(data)
@@ -32,15 +19,12 @@ class SerpResults(UserDict):
         self.data = state
 
     def __repr__(self):
-        """The visual representation of the data, which is pretty printed, for
-        ease of use.
-        """
+        """The visual representation of the data, pretty printed for ease of use."""
 
         return prettify_json(json.dumps(self.data, indent=4))
 
     def as_dict(self):
-        """Returns the data as a standard Python dictionary.
-        This can be useful when using ``json.dumps(search), for example."""
+        """Returns the data as a standard Python dictionary."""
 
         return self.data.copy()
 
@@ -53,6 +37,23 @@ class SerpResults(UserDict):
         if serpapi_pagination:
             return serpapi_pagination.get("next")
 
+    @classmethod
+    def from_http_response(cls, response, *, client=None):
+        """Construct a results object from an HTTP response.
+
+        An instance of this class is returned if the response is a valid JSON object.
+        Otherwise, the raw text is returned.
+        """
+
+        try:
+            return cls(response.json(), client=client)
+        except ValueError:
+            return response.text
+
+
+class SerpResults(BaseSerpResults):
+    """A dictionary-like object that represents sync SerpApi results."""
+
     def next_page(self):
         """Return the next page of results, if any."""
 
@@ -60,18 +61,15 @@ class SerpResults(UserDict):
             # Include support for the API key, as it is not included in the next page URL.
             params = {"api_key": self.client.api_key}
 
-            r = self.client.request("GET", path=self.next_page_url, params=params)
-            return SerpResults.from_http_response(r, client=self.client)
+            response = self.client.request("GET", path=self.next_page_url, params=params)
+            return SerpResults.from_http_response(response, client=self.client)
 
     def yield_pages(self, max_pages=1_000):
-        """A generator that ``yield`` s the next ``n`` pages of search results, if any.
-
-        :param max_pages: limit the number of pages yielded to ``n``.
-        """
+        """Yield the next ``n`` pages of search results, if any."""
 
         current_page_count = 0
-              
         current_page = self
+
         while current_page and current_page_count < max_pages:
             yield current_page
             current_page_count += 1
@@ -79,23 +77,31 @@ class SerpResults(UserDict):
                 current_page = current_page.next_page()
             else:
                 break
-            
 
-    @classmethod
-    def from_http_response(cls, r, *, client=None):
-        """Construct a SerpResults object from an HTTP response.
 
-        :param assert_200: if ``True`` (default), raise an exception if the status code is not 200.
-        :param client: the Client instance which was used to send this request.
+class AsyncSerpResults(SerpResults):
+    """A dictionary-like object that represents async SerpApi results."""
 
-        An instance of this class is returned if the response is a valid JSON object.
-        Otherwise, the raw text (as a properly decoded unicode string) is returned.
-        """
+    async def next_page(self):
+        """Return the next page of results, if any."""
 
-        try:
-            cls = cls(r.json(), client=client)
+        if self.next_page_url:
+            # Include support for the API key, as it is not included in the next page URL.
+            params = {"api_key": self.client.api_key}
 
-            return cls
-        except ValueError:
-            # If the response is not JSON, return the raw text.
-            return r.text
+            response = await self.client.request("GET", path=self.next_page_url, params=params)
+            return AsyncSerpResults.from_http_response(response, client=self.client)
+
+    async def yield_pages(self, max_pages=1_000):
+        """Yield the next ``n`` pages of search results, if any."""
+
+        current_page_count = 0
+        current_page = self
+
+        while current_page and current_page_count < max_pages:
+            yield current_page
+            current_page_count += 1
+            if current_page.next_page_url:
+                current_page = await current_page.next_page()
+            else:
+                break
